@@ -26,6 +26,17 @@ build:
       s, n = re.subn(r"""['"](?:-Werror|/WX)['"][ \t]*,?[ \t]*""", '', p.read_text())
       assert n, 'no -Werror or /WX found in setup.py'
       p.write_text(s)
+      # Add IterTuple::operator[] for libc++ >= 22 (fixed upstream after 0.3.0)
+      c = pathlib.Path('brisc/cysparse.pyx')
+      cs = c.read_text()
+      if 'operator[]' not in cs:
+          anchor = 'return RefTuple<I, T>(*i, *x); }'
+          assert anchor in cs, 'IterTuple::operator* not found in brisc/cysparse.pyx'
+          c.write_text(cs.replace(
+              anchor,
+              anchor + '\n        RefTuple<I, T> operator[](difference_type n) const noexcept {\n'
+              '            return RefTuple<I, T>(i[n], x[n]); }',
+              1))
       subprocess.check_call([os.environ['PYTHON'], '-m', 'pip', 'install', '.',
                              '-vv', '--no-deps', '--no-build-isolation'])
 
@@ -71,6 +82,9 @@ tests:
   - python:
       imports:
         - brisc
+      python_version:
+        - ${{ python_min }}.*
+        - "*"
 
 about:
   homepage: https://github.com/briscverse/brisc
